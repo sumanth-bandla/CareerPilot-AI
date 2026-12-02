@@ -139,13 +139,21 @@ Host configuration:
 - Add the production API URL and Supabase public values as build-time environment variables.
 - Enable HTTPS. The backend also sends HSTS when `ENVIRONMENT=production`.
 
-Example Vercel-style rewrite:
+Example Vercel-style rewrite (already included as `frontend/vercel.json`):
 
 ```json
 {
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
 ```
+
+Vercel setup:
+
+1. Import the GitHub repository into Vercel.
+2. Set **Root Directory** to `frontend`.
+3. Keep the detected framework as **Vite**; build command `npm run build`, output `dist`.
+4. Add `VITE_API_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` for Production, Preview, and Development.
+5. Deploy. The included `frontend/vercel.json` handles React Router deep links.
 
 For Netlify, create a `_redirects` file containing:
 
