@@ -59,7 +59,7 @@ def store_resume_file(user_id: str, contents: bytes, file_type: str) -> str:
             raise StorageError("Could not store the resume in Supabase Storage.") from exc
         return f"{SUPABASE_PREFIX}resumes/{object_path}"
 
-    folder = settings.storage_dir / "resumes" / user_id
+    folder = settings.effective_storage_dir / "resumes" / user_id
     try:
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{uuid.uuid4().hex}.{file_type}"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -79,6 +80,8 @@ class Settings(BaseSettings):
     def effective_database_url(self) -> str:
         url = self.database_url.strip()
         if not url:
+            if os.environ.get("VERCEL"):
+                return "sqlite:////tmp/careerpilot.db"
             return f"sqlite:///{BACKEND_DIR / 'careerpilot.db'}"
         if url.startswith("postgres://"):
             url = url.replace("postgres://", "postgresql+psycopg://", 1)
@@ -94,6 +97,14 @@ class Settings(BaseSettings):
     def jwks_url(self) -> str:
         base = self.supabase_url.rstrip("/")
         return f"{base}/auth/v1/.well-known/jwks.json" if base else ""
+
+    @property
+    def effective_storage_dir(self) -> Path:
+        if self.supabase_storage_configured:
+            return self.storage_dir
+        if os.environ.get("VERCEL"):
+            return Path("/tmp/storage")
+        return self.storage_dir
 
 
 @lru_cache

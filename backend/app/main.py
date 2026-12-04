@@ -50,7 +50,7 @@ _buckets: dict[str, deque[float]] = defaultdict(deque)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    settings.storage_dir.mkdir(parents=True, exist_ok=True)
+    settings.effective_storage_dir.mkdir(parents=True, exist_ok=True)
     init_db()
     if settings.seed_demo_data:
         db = SessionLocal()
