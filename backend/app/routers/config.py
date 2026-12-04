@@ -19,13 +19,9 @@ def status() -> dict:
         "integrations": {
             "supabase": settings.supabase_configured,
             "gemini": settings.gemini_configured,
-            "demo_auth": settings.allow_demo_auth,
+            "demo_auth": settings.demo_auth_enabled,
             "database": "postgres" if not settings.is_sqlite else "sqlite",
-            "storage": (
-                "supabase"
-                if settings.supabase_storage_configured
-                else ("local" if settings.storage_dir else "none")
-            ),
+            "storage": "supabase" if settings.supabase_storage_configured else "local",
         },
         "limits": {
             "max_upload_mb": settings.max_upload_mb,
@@ -36,10 +32,10 @@ def status() -> dict:
         "required_setup": [
             item
             for item in [
-                None if settings.supabase_configured else "Supabase URL + anon key (frontend) and service credentials (backend)",
-                None if settings.gemini_configured else "GEMINI_API_KEY (backend)",
+                None if settings.supabase_configured else "Backend: SUPABASE_URL + SUPABASE_JWT_SECRET (or JWKS access). Frontend: VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY.",
+                None if settings.gemini_configured else "GEMINI_API_KEY (backend, optional but recommended for AI features)",
                 "Set ALLOW_DEMO_AUTH=false and a strong SECRET_KEY before production",
-                "Apply supabase/migrations/0001_init.sql",
+                "Apply supabase/migrations/0001_init.sql in Supabase SQL Editor",
             ]
             if item
         ],

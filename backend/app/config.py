@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
+    # Demo auth is for local evaluation only. It is force-disabled in production.
     allow_demo_auth: bool = True
     dev_jwt_secret: str = "careerpilot-demo-secret-change-me"
     dev_token_minutes: int = 60 * 24 * 7
@@ -62,11 +63,25 @@ class Settings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
-        return self.environment.lower() in {"production", "prod"}
+        env = self.environment.lower()
+        if env in {"production", "prod"}:
+            return True
+        # Vercel production deployments must be treated as production even if a
+        # custom ENVIRONMENT var was left at a non-production value.
+        return os.environ.get("VERCEL_ENV") == "production"
+
+    @property
+    def demo_auth_enabled(self) -> bool:
+        # Hard safety: never allow demo auth in production deployments.
+        if self.is_production:
+            return False
+        return bool(self.allow_demo_auth)
 
     @property
     def supabase_configured(self) -> bool:
-        return bool(self.supabase_url and self.supabase_anon_key)
+        # Backend can verify Supabase JWTs via JWKS when SUPABASE_URL is set,
+        # or via a shared JWT secret when SUPABASE_JWT_SECRET is set.
+        return bool(self.supabase_url or self.supabase_jwt_secret)
 
     @property
     def gemini_configured(self) -> bool:
@@ -80,6 +95,7 @@ class Settings(BaseSettings):
     def effective_database_url(self) -> str:
         url = self.database_url.strip()
         if not url:
+            # Vercel serverless filesystem is read-only except /tmp.
             if os.environ.get("VERCEL"):
                 return "sqlite:////tmp/careerpilot.db"
             return f"sqlite:///{BACKEND_DIR / 'careerpilot.db'}"

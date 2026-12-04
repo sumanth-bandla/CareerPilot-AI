@@ -66,7 +66,7 @@ async def lifespan(_app: FastAPI):
             )
         finally:
             db.close()
-    if settings.is_production and settings.allow_demo_auth:
+    if settings.is_production and settings.demo_auth_enabled:
         logger.warning("SECURITY: ALLOW_DEMO_AUTH is enabled in production. Disable it.")
     logger.info(
         "%s %s started | env=%s | db=%s | gemini=%s | supabase=%s",
@@ -202,7 +202,7 @@ def health() -> dict:
         "integrations": {
             "gemini": settings.gemini_configured,
             "supabase": settings.supabase_configured,
-            "demo_auth": settings.allow_demo_auth,
+            "demo_auth": settings.demo_auth_enabled,
         },
     }
 

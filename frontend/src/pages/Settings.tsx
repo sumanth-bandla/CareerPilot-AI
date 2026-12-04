@@ -1,207 +1,208 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import {
-  Bell,
-  Database,
-  LogOut,
-  RefreshCw,
-  Save,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
-  TriangleAlert,
-} from "lucide-react";
+import { AlertTriangle, Database, KeyRound, LogOut, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { apiClient, errorMessage } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/useToast";
-import { Badge, Button, Card, ErrorState, Field, Input, PageHeader, ProgressBar, Spinner, cn } from "@/components/ui";
+import { Button, Card, EmptyState, Field, Input, Select, Skeleton, Slider } from "@/components/ui";
+
+const prefSchema = z.object({
+  reminder_days: z.number().min(1).max(30),
+  email_notifications: z.boolean(),
+});
+
+type PrefValues = z.infer<typeof prefSchema>;
 
 export function SettingsPage() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { toast } = useToast();
-  const preferences = useQuery({ queryKey: ["preferences"], queryFn: apiClient.preferences });
+  const { logout, authMode, updatePassword, supabaseConfigured } = useAuth();
+  const queryClient = useQueryClient();
   const config = useQuery({ queryKey: ["runtime-config"], queryFn: apiClient.config });
-  const [weights, setWeights] = useState<Record<string, number>>({});
-  const [emailNotifications, setEmailNotifications] = useState(false);
-  const [reminderDays, setReminderDays] = useState(3);
+  const prefs = useQuery({ queryKey: ["preferences"], queryFn: apiClient.preferences });
+  const [weights, setWeights] = useState<Record<string, number> | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
-  useEffect(() => {
-    if (preferences.data) {
-      setWeights(preferences.data.weights);
-      setEmailNotifications(preferences.data.email_notifications);
-      setReminderDays(preferences.data.reminder_days);
-    }
-  }, [preferences.data]);
+  const currentWeights = weights || prefs.data?.weights || config.data?.scoring_weights || {};
+  const totalWeight = useMemo(
+    () => Object.values(currentWeights).reduce((sum, value) => sum + Number(value || 0), 0),
+    [currentWeights],
+  );
 
-  const save = useMutation({
-    mutationFn: () => apiClient.updatePreferences({ weights, email_notifications: emailNotifications, reminder_days: reminderDays }),
+  const form = useForm<PrefValues>({
+    values: {
+      reminder_days: prefs.data?.reminder_days ?? 7,
+      email_notifications: prefs.data?.email_notifications ?? true,
+    },
+    resolver: zodResolver(prefSchema),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: (values: PrefValues) =>
+      apiClient.updatePreferences({
+        ...values,
+        weights: currentWeights,
+      }),
     onSuccess: () => {
-      toast("Preferences saved. Scores will use the new weights.", "success");
-      void queryClient.invalidateQueries();
+      toast("Settings saved.", "success");
+      void queryClient.invalidateQueries({ queryKey: ["preferences"] });
     },
     onError: (error) => toast(errorMessage(error), "error"),
   });
 
-  if (preferences.isLoading) return <Spinner label="Loading settingsâ€¦" />;
-  if (preferences.isError) return <ErrorState message={errorMessage(preferences.error)} retry={() => void preferences.refetch()} />;
-
-  const total = Object.values(weights).reduce((sum, value) => sum + value, 0);
-  const labels = config.data?.weight_labels || {};
-  const normalized = total > 0 ? Object.fromEntries(Object.entries(weights).map(([key, value]) => [key, (value / total) * 100])) : {};
+  const passwordMutation = useMutation({
+    mutationFn: async () => {
+      if (!supabaseConfigured || authMode !== "supabase") throw new Error("Password changes are available for Supabase accounts only.");
+      if (newPassword.length < 6) throw new Error("Password must be at least 6 characters.");
+      if (newPassword !== confirmPassword) throw new Error("Passwords do not match.");
+      await updatePassword(newPassword);
+    },
+    onSuccess: () => {
+      setNewPassword("");
+      setConfirmPassword("");
+      toast("Password updated.", "success");
+    },
+    onError: (error) => toast(errorMessage(error), "error"),
+  });
 
   return (
-    <>
-      <PageHeader
-        eyebrow="Settings"
-        title="Tune CareerPilot to your priorities"
-        description="Matching weights affect relevance ranking only â€” never eligibility. Your profile data remains yours."
-        actions={<Button loading={save.isPending} onClick={() => save.mutate()}><Save className="h-4 w-4" /> Save settings</Button>}
-      />
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Settings</h1>
+        <p className="mt-1 text-sm text-muted">Control matching weights, reminders, account security, and review runtime configuration.</p>
+      </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-6">
-          <Card className="p-5 sm:p-6">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><SlidersHorizontal className="h-5 w-5" /></span>
-              <div>
-                <h2 className="font-semibold">Matching weights</h2>
-                <p className="mt-1 text-sm text-muted">Set relative priorities. The engine normalises them to 100%.</p>
+      <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+        <Card>
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-5 w-5 text-primary" />
+            <h2 className="font-display text-lg font-semibold">Match scoring weights</h2>
+          </div>
+          <p className="mt-2 text-sm text-muted">
+            Tune how CareerPilot ranks opportunities. The total should be 100%. Skills and education carry the most weight by default.
+          </p>
+          {config.isLoading || prefs.isLoading ? (
+            <div className="mt-5 space-y-4">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
+          ) : !config.data ? (
+            <div className="mt-5"><EmptyState title="Settings unavailable" description="The backend configuration could not be loaded." /></div>
+          ) : (
+            <div className="mt-6 space-y-5">
+              {Object.entries(currentWeights).map(([key, value]) => (
+                <div key={key}>
+                  <div className="mb-2 flex items-center justify-between text-sm">
+                    <span className="font-medium text-text">{config.data?.weight_labels[key] || key}</span>
+                    <span className="text-muted">{value}%</span>
+                  </div>
+                  <Slider value={value} onChange={(next) => setWeights({ ...currentWeights, [key]: next })} />
+                </div>
+              ))}
+              <div className={`rounded-xl border px-4 py-3 text-sm ${totalWeight === 100 ? "border-success/20 bg-success/[0.06] text-success" : "border-warning/20 bg-warning/[0.06] text-warning"}`}>
+                Total weight: <span className="font-semibold">{totalWeight}%</span>
+                {totalWeight !== 100 && <span className="text-muted"> — adjust sliders so the total is exactly 100%.</span>}
               </div>
             </div>
-            <div className="mt-6 space-y-5">
-              {Object.entries(weights).map(([key, value]) => (
-                <div key={key}>
-                  <div className="mb-1.5 flex items-center justify-between text-sm">
-                    <label htmlFor={`weight-${key}`} className="text-muted">{labels[key] || key.replace("_", " ")}</label>
-                    <span className="font-semibold text-primary">{Math.round(normalized[key] || 0)}%</span>
-                  </div>
-                  <input
-                    id={`weight-${key}`}
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={value}
-                    onChange={(event) => setWeights({ ...weights, [key]: Number(event.target.value) })}
-                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-[#7788FF]"
-                  />
+          )}
+        </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-accent" />
+              <h2 className="font-display text-lg font-semibold">Notifications & account</h2>
+            </div>
+            <form className="mt-5 space-y-4" onSubmit={form.handleSubmit((values) => saveMutation.mutate(values))}>
+              <Field label="Deadline reminder window">
+                <Select {...form.register("reminder_days", { valueAsNumber: true })}>
+                  {[1, 2, 3, 5, 7, 14].map((days) => (
+                    <option key={days} value={days}>{days} day{days === 1 ? "" : "s"} before deadline</option>
+                  ))}
+                </Select>
+              </Field>
+              <label className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-sm">
+                <input type="checkbox" className="mt-1 h-4 w-4 rounded border-white/20 bg-white/5" {...form.register("email_notifications")} />
+                <span>
+                  <span className="font-medium text-text">In-app reminders enabled</span>
+                  <span className="mt-1 block text-muted">CareerPilot stores reminders in your notifications. External email delivery depends on deployment configuration.</span>
+                </span>
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <Button type="submit" loading={saveMutation.isPending} disabled={totalWeight !== 100}>Save settings</Button>
+                <Button type="button" variant="secondary" onClick={() => setWeights(config.data?.scoring_weights || null)}>Reset weights</Button>
+              </div>
+            </form>
+
+            <div className="mt-6 border-t border-white/10 pt-5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-primary" />
+                <p className="text-sm font-semibold text-text">Password</p>
+              </div>
+              {supabaseConfigured && authMode === "supabase" ? (
+                <div className="mt-3 space-y-3">
+                  <Field label="New password">
+                    <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" placeholder="At least 6 characters" />
+                  </Field>
+                  <Field label="Confirm new password">
+                    <Input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" placeholder="Re-enter password" />
+                  </Field>
+                  <Button variant="secondary" loading={passwordMutation.isPending} onClick={() => passwordMutation.mutate()} disabled={!newPassword || !confirmPassword}>
+                    Update password
+                  </Button>
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-muted">
+                  {authMode === "demo"
+                    ? "Demo sessions do not use passwords. Use a Supabase account for real authentication."
+                    : "Password management is available when signed in with Supabase."}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-6 border-t border-white/10 pt-5">
+              <p className="text-sm font-semibold text-text">Session</p>
+              <p className="mt-1 text-sm text-muted">Sign out on shared devices. Your data remains protected by account ownership rules.</p>
+              <Button variant="danger" className="mt-4" onClick={() => void logout()}>
+                <LogOut className="h-4 w-4" /> Sign out
+              </Button>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="flex items-center gap-2">
+              <Database className="h-5 w-5 text-secondary" />
+              <h2 className="font-display text-lg font-semibold">Runtime status</h2>
+            </div>
+            <div className="mt-4 space-y-3 text-sm">
+              {[
+                ["Environment", config.data?.environment || "—"],
+                ["Database", config.data?.integrations.database || "—"],
+                ["Supabase", config.data?.integrations.supabase ? "Configured" : "Not configured"],
+                ["Gemini", config.data?.integrations.gemini ? "Configured" : "Not configured (fallback mode)"],
+                ["Demo auth", config.data?.integrations.demo_auth ? "Enabled (dev only)" : "Disabled"],
+                ["Storage", config.data?.integrations.storage || "—"],
+                ["Signed in as", authMode === "demo" ? "Demo session" : authMode === "supabase" ? "Supabase account" : "—"],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between gap-4 border-b border-white/5 pb-3 last:border-0 last:pb-0">
+                  <span className="text-muted">{label}</span>
+                  <span className="font-medium text-text">{value}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setWeights(preferences.data!.defaults)}><RefreshCw className="h-4 w-4" /> Reset defaults</Button>
-              <span className={cn("inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs", Math.abs(total - 100) < 0.01 ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
-                Raw total: {Math.round(total)}%
-              </span>
-            </div>
-            <p className="mt-4 text-xs leading-relaxed text-muted">
-              Eligibility cannot be weighted. If a mandatory qualification or graduation-year rule fails, the role is marked
-              not eligible regardless of relevance score.
-            </p>
-          </Card>
-
-          <Card className="p-5 sm:p-6">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Bell className="h-5 w-5" /></span>
-              <div>
-                <h2 className="font-semibold">Reminders & notifications</h2>
-                <p className="mt-1 text-sm text-muted">In-app deadline reminders are generated automatically.</p>
-              </div>
-            </div>
-            <div className="mt-5 space-y-4">
-              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-white/[0.06] p-4">
-                <div>
-                  <p className="text-sm font-medium">Email notifications</p>
-                  <p className="mt-0.5 text-xs text-muted">Requires email delivery to be configured server-side. Off by default.</p>
+            {(config.data?.required_setup.length || 0) > 0 && (
+              <div className="mt-5 rounded-xl border border-warning/20 bg-warning/[0.05] p-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-warning">
+                  <AlertTriangle className="h-4 w-4" /> Setup still needed
                 </div>
-                <input type="checkbox" checked={emailNotifications} onChange={(event) => setEmailNotifications(event.target.checked)} className="h-4 w-4 accent-[#7788FF]" />
-              </label>
-              <Field label="Remind me before deadlines" hint="1â€“30 days. Used for in-app reminders.">
-                <Input type="number" min={1} max={30} value={reminderDays} onChange={(event) => setReminderDays(Number(event.target.value))} />
-              </Field>
-            </div>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card className="p-5 sm:p-6">
-            <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> System status</h2>
-            {config.isLoading ? <ProgressBar value={60} className="mt-4" /> : config.data ? (
-              <div className="mt-4 space-y-3 text-sm">
-                {[
-                  { label: "Environment", value: config.data.environment, ok: true },
-                  { label: "Database", value: config.data.integrations.database, ok: true },
-                  { label: "Supabase auth", value: config.data.integrations.supabase ? "Configured" : "Demo fallback", ok: config.data.integrations.supabase },
-                  { label: "Gemini AI", value: config.data.integrations.gemini ? "Configured" : "Rules-engine fallback", ok: config.data.integrations.gemini },
-                  { label: "Demo authentication", value: config.data.integrations.demo_auth ? "Enabled" : "Disabled", ok: !config.data.integrations.demo_auth },
-                ].map((item) => (
-                  <div key={item.label} className="flex items-center justify-between gap-3">
-                    <span className="text-muted">{item.label}</span>
-                    <Badge tone={item.ok ? "success" : "warning"}>{item.value}</Badge>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-muted">Resume upload limit</span>
-                  <span className="text-xs">{config.data.limits.max_upload_mb} MB</span>
-                </div>
-                {config.data.required_setup.length > 0 && (
-                  <div className="mt-4 rounded-xl border border-warning/20 bg-warning/[0.04] p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-warning"><TriangleAlert className="h-3.5 w-3.5" /> Production checklist</p>
-                    <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-muted">
-                      {config.data.required_setup.map((item, index) => <li key={index}>â€¢ {item}</li>)}
-                    </ul>
-                  </div>
-                )}
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted">
+                  {config.data?.required_setup.map((item) => <li key={item}>{item}</li>)}
+                </ul>
               </div>
-            ) : null}
-          </Card>
-
-          <Card className="p-5 sm:p-6">
-            <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-4 w-4 text-success" /> Account & data</h2>
-            <div className="mt-4 space-y-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted">Signed in as</span>
-                <span className="max-w-[200px] truncate text-xs">{user?.email}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted">Account type</span>
-                <Badge tone={user?.is_demo ? "warning" : "success"}>{user?.is_demo ? "Demo" : "Supabase"}</Badge>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted">Session storage</span>
-                <span className="inline-flex items-center gap-1 text-xs"><Database className="h-3.5 w-3.5" /> Browser token</span>
-              </div>
-            </div>
-            <p className="mt-4 text-xs leading-relaxed text-muted">
-              CareerPilot never sells profile data. Resume text is sent to Gemini only when you explicitly run AI analysis
-              and a key is configured.
-            </p>
-            <Button
-              variant="secondary"
-              className="mt-4 w-full !border-danger/20 !text-danger hover:!bg-danger/10"
-              onClick={() => {
-                logout();
-                toast("Signed out", "success");
-                navigate("/login");
-              }}
-            >
-              <LogOut className="h-4 w-4" /> Sign out
-            </Button>
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="text-sm font-semibold">Responsible AI</h2>
-            <ul className="mt-2 space-y-2 text-xs leading-relaxed text-muted">
-              <li>â€¢ AI guidance is advisory; verify every claim and deadline officially.</li>
-              <li>â€¢ Demo records are always labelled DEMO.</li>
-              <li>â€¢ No application is ever submitted automatically.</li>
-              <li>â€¢ Eligibility is never guaranteed by a score.</li>
-            </ul>
+            )}
           </Card>
         </div>
       </div>
-    </>
+    </div>
   );
 }

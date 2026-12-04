@@ -44,7 +44,7 @@ def decode_token(token: str) -> CurrentUser:
 
     token_type = unverified.get("type")
     if token_type == "demo":
-        if not settings.allow_demo_auth:
+        if not settings.demo_auth_enabled:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Demo authentication is disabled.",
@@ -109,7 +109,7 @@ def decode_token(token: str) -> CurrentUser:
 
 def create_demo_token(email: str, name: str) -> tuple[str, str]:
     """Create a deterministic demo identity. Development only, never a password store."""
-    if not settings.allow_demo_auth:
+    if not settings.demo_auth_enabled:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Demo authentication is disabled.")
     safe_email = email.strip().lower()
     user_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"careerpilot-demo:{safe_email}"))

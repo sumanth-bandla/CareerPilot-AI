@@ -5,6 +5,7 @@ import { ToastProvider } from "@/hooks/useToast";
 import { useAuth } from "@/hooks/useAuth";
 import type { ReactNode } from "react";
 import { LoginPage } from "@/pages/Login";
+import { ResetPasswordPage } from "@/pages/ResetPassword";
 import { DashboardPage } from "@/pages/Dashboard";
 import { OpportunitiesPage } from "@/pages/Opportunities";
 import { OpportunityDetailPage } from "@/pages/OpportunityDetail";
@@ -24,7 +25,7 @@ function Protected({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink text-muted">
-        <Loader2 className="mr-3 h-5 w-5 animate-spin text-primary" /> Loading CareerPilotâ€¦
+        <Loader2 className="mr-3 h-5 w-5 animate-spin text-primary" /> Loading CareerPilot…
       </div>
     );
   }
@@ -43,6 +44,7 @@ export default function App() {
     <ToastProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route
           path="/onboarding"
           element={
