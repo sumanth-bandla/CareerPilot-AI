@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { apiClient, errorMessage } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/useToast";
-import { Button, Card, EmptyState, Field, Input, Select, Skeleton, Slider } from "@/components/ui";
+import { Button, Card, EmptyState, Field, Input, Select } from "@/components/ui";
 
 const prefSchema = z.object({
   reminder_days: z.number().min(1).max(30),
@@ -85,7 +85,7 @@ export function SettingsPage() {
             Tune how CareerPilot ranks opportunities. The total should be 100%. Skills and education carry the most weight by default.
           </p>
           {config.isLoading || prefs.isLoading ? (
-            <div className="mt-5 space-y-4">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
+            <div className="mt-5 space-y-4">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-white/5" />)}</div>
           ) : !config.data ? (
             <div className="mt-5"><EmptyState title="Settings unavailable" description="The backend configuration could not be loaded." /></div>
           ) : (
@@ -96,7 +96,15 @@ export function SettingsPage() {
                     <span className="font-medium text-text">{config.data?.weight_labels[key] || key}</span>
                     <span className="text-muted">{value}%</span>
                   </div>
-                  <Slider value={value} onChange={(next) => setWeights({ ...currentWeights, [key]: next })} />
+                  <input
+                    type="range"
+                    min={0}
+                    max={50}
+                    step={1}
+                    value={Number(value)}
+                    onChange={(e) => setWeights({ ...currentWeights, [key]: Number(e.target.value) })}
+                    className="w-full accent-[#6D5EF6]"
+                  />
                 </div>
               ))}
               <div className={`rounded-xl border px-4 py-3 text-sm ${totalWeight === 100 ? "border-success/20 bg-success/[0.06] text-success" : "border-warning/20 bg-warning/[0.06] text-warning"}`}>
@@ -163,7 +171,7 @@ export function SettingsPage() {
             <div className="mt-6 border-t border-white/10 pt-5">
               <p className="text-sm font-semibold text-text">Session</p>
               <p className="mt-1 text-sm text-muted">Sign out on shared devices. Your data remains protected by account ownership rules.</p>
-              <Button variant="danger" className="mt-4" onClick={() => void logout()}>
+              <Button variant="secondary" className="mt-4 border-danger/30 text-danger hover:bg-danger/10" onClick={() => void logout()}>
                 <LogOut className="h-4 w-4" /> Sign out
               </Button>
             </div>

@@ -20,12 +20,13 @@ export function ResetPasswordPage() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      if (!supabase) {
+      const client = supabase;
+      if (!client) {
         setError("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
         return;
       }
       // Supabase handles the recovery token from the URL (detectSessionInUrl=true).
-      const { data, error: sessionError } = await supabase.auth.getSession();
+      const { data, error: sessionError } = await client.auth.getSession();
       if (!mounted) return;
       if (sessionError) {
         setError(sessionError.message);
@@ -37,7 +38,7 @@ export function ResetPasswordPage() {
       }
       // Give the client a moment to process URL hash/code.
       setTimeout(async () => {
-        const next = await supabase.auth.getSession();
+        const next = await client.auth.getSession();
         if (!mounted) return;
         if (next.data.session) setReady(true);
         else setError("This reset link is invalid or expired. Request a new password reset email.");
