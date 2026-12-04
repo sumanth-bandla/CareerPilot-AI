@@ -40,3 +40,6 @@ logs/
 
 # Vercel
 .vercel
+
+supabase/.temp/
+backend/.vercel/

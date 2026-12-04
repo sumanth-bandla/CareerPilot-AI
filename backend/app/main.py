@@ -94,8 +94,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
+    allow_origins=["*"] if "*" in settings.cors_origin_list else settings.cors_origin_list,
+    allow_origin_regex=r"https://.*\.vercel\.app" if "*" in settings.cors_origin_list else None,
+    allow_credentials=False if "*" in settings.cors_origin_list else True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
     max_age=600,
